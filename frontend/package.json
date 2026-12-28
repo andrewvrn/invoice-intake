@@ -1,0 +1,32 @@
+{
+  "name": "invoice-intake-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "generate": "cd .. && ./gradlew :contract:generateWebClient",
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@primeuix/themes": "2.0.3",
+    "oidc-client-ts": "3.5.0",
+    "pinia": "4.1.1",
+    "primeicons": "7.0.0",
+    "primevue": "4.5.5",
+    "vue": "3.5.48",
+    "vue-router": "5.7.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.5"
+  }
+}

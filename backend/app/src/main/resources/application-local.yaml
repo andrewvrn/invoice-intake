@@ -1,0 +1,7 @@
+# ./gradlew :backend:app:bootRun with a database from: docker compose -f deploy/docker-compose.yml up postgres
+spring.datasource:
+  url: jdbc:postgresql://localhost:5432/invoices
+  username: invoices
+  password: ${POSTGRES_PASSWORD:dev-only}
+spring.mongodb.uri: mongodb://localhost:27017/invoices # with the profiles "mongo,local"
+app.storage.fs.root: ./build/files

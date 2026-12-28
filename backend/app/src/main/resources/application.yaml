@@ -1,0 +1,78 @@
+spring:
+  application.name: invoice-intake
+  profiles.default: postgres
+  threads.virtual.enabled: true
+  servlet.multipart:
+    max-file-size: ${app.upload.max-size}
+    max-request-size: ${app.upload.max-request-size}
+  jackson.default-property-inclusion: non_null
+
+server:
+  port: 8080
+  shutdown: graceful
+  servlet.context-path: /api
+  # Read an upload that is a bit too large to the end, so the client gets the 413 and not a reset connection.
+  tomcat.max-swallow-size: 50MB
+
+# Not published to the internet: compose binds this port to the local machine, nginx does not proxy it.
+management:
+  server.port: 8081
+  endpoints.web.exposure.include: health,info,metrics,prometheus
+  endpoint.health:
+    probes.enabled: true
+    show-details: when-authorized
+    show-components: always
+    # A stuck queue must not take the API down. A separate worker adds "queue" to its own readiness:
+    # MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE=readinessState,db,storage,queue
+    group.readiness.include: readinessState,db,storage
+
+springdoc:
+  api-docs.enabled: false              # the contract is written by hand, not derived from annotations
+  swagger-ui.url: /api/openapi.yaml
+
+app:
+  timezone: Europe/Brussels
+  security:
+    issuer: http://localhost:8180/realms/invoices
+    jwk-set-uri: ${app.security.issuer}/protocol/openid-connect/certs
+    audience: invoice-api
+  upload:
+    max-size: 20MB
+    max-request-size: 21MB
+  storage:
+    type: fs
+    fs.root: /data/files
+  worker:
+    enabled: true
+    batch-size: 5
+    poll-interval: 1s
+    reclaim-interval: 30s
+    lease: 2m
+    shutdown-timeout: 25s
+    stuck-after: 5m
+  extraction:
+    review-threshold: 0.85
+    timeout: 60s                       # shorter than the lease
+    fake-ocr:
+      min-delay: 3s
+      max-delay: 5s
+
+---
+spring:
+  config.activate.on-profile: postgres
+  autoconfigure.exclude:
+    - org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration
+    - org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration
+    - org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration
+
+---
+# The address: spring.mongodb.uri (SPRING_MONGODB_URI). Before Spring Boot 4 it was spring.data.mongodb.uri.
+spring:
+  config.activate.on-profile: mongo
+  mongodb.representation.uuid: standard
+  data.mongodb.representation.big-decimal: decimal128
+  autoconfigure.exclude:
+    - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+    - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+    - org.springframework.boot.data.jdbc.autoconfigure.DataJdbcRepositoriesAutoConfiguration
+management.endpoint.health.group.readiness.include: readinessState,mongo,storage

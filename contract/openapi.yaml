@@ -1,0 +1,310 @@
+openapi: 3.1.0
+info:
+  title: Invoice Intake API
+  version: 0.1.0
+  description: Upload supplier invoices, follow their processing and find them again later.
+  license:
+    name: GNU Affero General Public License v3.0
+    identifier: AGPL-3.0-only
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+tags:
+  - name: invoices
+    description: Invoice intake, status, search and download
+
+paths:
+  /invoices:
+    post:
+      tags: [invoices]
+      operationId: uploadInvoice
+      summary: Upload an invoice
+      description: >-
+        Stores the file and queues the extraction. The type is detected from the content.
+        Uploading the same bytes again returns the existing invoice.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: XML (UBL, CII), PDF, PNG, JPEG or TIFF, up to 20 MB
+      responses:
+        '202':
+          description: Stored, extraction is queued
+          headers:
+            Location:
+              description: Where to follow the status
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadResult' }
+        '200':
+          description: This file was uploaded before; the existing invoice is returned
+          headers:
+            Location:
+              description: The existing invoice
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413':
+          description: The file is larger than the limit
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '415':
+          description: The content is not a supported type
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+    get:
+      tags: [invoices]
+      operationId: searchInvoices
+      summary: Search invoices
+      parameters:
+        - name: supplier
+          in: query
+          description: Part of the supplier name, or a VAT number
+          schema: { type: string, maxLength: 200 }
+        - name: number
+          in: query
+          description: Invoice number
+          schema: { type: string, maxLength: 100 }
+        - name: from
+          in: query
+          description: Invoice date from, inclusive
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Invoice date to, inclusive
+          schema: { type: string, format: date }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/InvoiceStatus' }
+        - name: page
+          in: query
+          description: Zero-based page number
+          schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema: { $ref: '#/components/schemas/InvoiceSort' }
+      responses:
+        '200':
+          description: One page of results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoicePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /invoices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/InvoiceId'
+    get:
+      tags: [invoices]
+      operationId: getInvoice
+      summary: Status, extracted data and issues
+      responses:
+        '200':
+          description: The invoice
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /invoices/{id}/file:
+    parameters:
+      - $ref: '#/components/parameters/InvoiceId'
+    get:
+      tags: [invoices]
+      operationId: downloadInvoiceFile
+      summary: Download the original file
+      responses:
+        '200':
+          description: The original bytes, always served as an attachment
+          headers:
+            Content-Disposition:
+              description: attachment with the original file name
+              schema: { type: string }
+            X-Content-Type-Options:
+              description: nosniff
+              schema: { type: string }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Access token from Keycloak, realm "invoices". Uploading needs finance-clerk or finance-reviewer;
+        reading needs one of these or auditor.
+
+  parameters:
+    InvoiceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: The access token is missing, expired or not valid
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The user does not have the required role
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    BadRequest:
+      description: The request is not valid
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such invoice
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    InvoiceStatus:
+      type: string
+      enum: [RECEIVED, PROCESSING, EXTRACTED, NEEDS_REVIEW, FAILED]
+
+    InvoiceFormat:
+      type: string
+      enum: [PEPPOL_UBL, CII, FACTUR_X, PDF_TEXT, SCAN]
+
+    InvoiceSort:
+      type: string
+      enum: [CREATED_DESC, CREATED_ASC, ISSUE_DATE_DESC, ISSUE_DATE_ASC]
+      default: CREATED_DESC
+
+    UploadResult:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/InvoiceStatus' }
+
+    Invoice:
+      type: object
+      required: [id, status, source, issues, createdAt, updatedAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUIDv7, sortable by creation time
+        status: { $ref: '#/components/schemas/InvoiceStatus' }
+        format: { $ref: '#/components/schemas/InvoiceFormat' }
+        source: { $ref: '#/components/schemas/SourceFile' }
+        data: { $ref: '#/components/schemas/InvoiceData' }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        issues:
+          type: array
+          items: { $ref: '#/components/schemas/Issue' }
+        failureReason:
+          type: string
+          description: Why the processing failed; only with status FAILED
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, format: int32 }
+
+    SourceFile:
+      type: object
+      required: [fileName, mediaType, sizeBytes, sha256, uploadedBy, uploadedAt]
+      properties:
+        fileName: { type: string }
+        mediaType: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        uploadedBy: { type: string }
+        uploadedAt: { type: string, format: date-time }
+
+    InvoiceData:
+      type: object
+      properties:
+        supplierName: { type: string }
+        supplierVat: { type: string }
+        invoiceNumber: { type: string }
+        issueDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        net: { $ref: '#/components/schemas/Money' }
+        vat: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+
+    Money:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+          description: A decimal string, never a float
+          examples: ['1452.00']
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217
+          examples: [EUR]
+
+    Issue:
+      type: object
+      required: [code, message]
+      properties:
+        code: { $ref: '#/components/schemas/IssueCode' }
+        field: { type: string }
+        message: { type: string }
+
+    IssueCode:
+      type: string
+      enum: [TOTAL_MISMATCH, VAT_CHECKSUM, DUPLICATE, MISSING_FIELD, DATE_INCONSISTENT, LOW_CONFIDENCE]
+
+    InvoicePage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Invoice' }
+        page: { type: integer, format: int32 }
+        size: { type: integer, format: int32 }
+        totalItems: { type: integer, format: int64 }
+        totalPages: { type: integer, format: int32 }
+
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }

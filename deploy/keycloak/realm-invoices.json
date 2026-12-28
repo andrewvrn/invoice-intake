@@ -1,0 +1,164 @@
+{
+  "realm": "invoices",
+  "displayName": "Invoice Intake (development only)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "finance-clerk",
+        "description": "Upload and read invoices"
+      },
+      {
+        "name": "finance-reviewer",
+        "description": "Upload, read and correct invoices"
+      },
+      {
+        "name": "auditor",
+        "description": "Read only"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "invoice-web",
+      "name": "Invoice Intake web app",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/callback",
+        "http://localhost:5173/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:8080",
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/##http://localhost:5173/"
+      },
+      "fullScopeAllowed": false,
+      "protocolMappers": [
+        {
+          "name": "invoice-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "invoice-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "invoice-cli",
+      "name": "curl and automated tests (development only)",
+      "publicClient": false,
+      "secret": "dev-only",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "protocolMappers": [
+        {
+          "name": "invoice-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "invoice-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "invoice-web",
+      "roles": [
+        "finance-clerk",
+        "finance-reviewer",
+        "auditor"
+      ]
+    },
+    {
+      "client": "invoice-cli",
+      "roles": [
+        "finance-clerk"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "clerk",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "clerk@example.test",
+      "firstName": "Clerk",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "clerk",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "finance-clerk"
+      ]
+    },
+    {
+      "username": "reviewer",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "reviewer@example.test",
+      "firstName": "Reviewer",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "reviewer",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "finance-reviewer"
+      ]
+    },
+    {
+      "username": "auditor",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "auditor@example.test",
+      "firstName": "Auditor",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "auditor",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "auditor"
+      ]
+    },
+    {
+      "username": "service-account-invoice-cli",
+      "enabled": true,
+      "serviceAccountClientId": "invoice-cli",
+      "realmRoles": [
+        "finance-clerk"
+      ]
+    }
+  ]
+}
